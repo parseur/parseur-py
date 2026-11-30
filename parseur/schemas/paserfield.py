@@ -1,13 +1,14 @@
 from enum import Enum
 
-from marshmallow import RAISE, fields, validate
+from marshmallow import RAISE, fields
 
 from parseur.schemas import BaseSchema
 
 
 class FieldFormat(str, Enum):
     """
-    Enumeration of the data formats a parser field can have.
+    The field formats known to this release. Parseur may support more: any
+    format string is sent as given, and Parseur checks it.
 
     Used as the ``format`` of a field when creating or updating a mailbox's
     fields (``parser_object_set``).
@@ -23,6 +24,7 @@ class FieldFormat(str, Enum):
     ADDRESS = "ADDRESS"
     TABLE = "TABLE"
     LINK = "LINK"
+    URL = "URL"
 
 
 class TableFieldReadSchema(BaseSchema):
@@ -41,13 +43,8 @@ class ParserFieldBaseSchema(BaseSchema):
     """
 
     name = fields.String(required=True)
-    format = fields.String(
-        required=True,
-        validate=validate.OneOf(
-            [e.value for e in FieldFormat],
-            error="Must be one of: " + ", ".join(e.value for e in FieldFormat) + ".",
-        ),
-    )
+    # Not checked here: Parseur checks it, so formats added after this release still work
+    format = fields.String(required=True)
     query = fields.String(allow_none=True)
     choice_set = fields.List(fields.String(), allow_none=True)
 

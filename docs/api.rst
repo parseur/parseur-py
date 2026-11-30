@@ -268,7 +268,8 @@ Mailboxes
 - Create a mailbox. All fields are optional (Parseur generates a name and
   email address when omitted). The request body is validated and serialized
   with ``MailboxCreateSchema``; invalid values or unknown/read-only fields
-  raise ``marshmallow.ValidationError`` before any request is sent. By default
+  raise ``marshmallow.ValidationError`` before any request is sent (field
+  formats are checked by Parseur, see `Parser Fields`_). By default
   the AI Vision engine (``GCP_AI_2``) is used, and — when no fields are
   predefined — identification ``REQUESTED`` so Parseur auto-detects the fields.
 
@@ -401,8 +402,10 @@ Parseur has no per-field endpoint: a mailbox's fields live in its
 ``parser_object_set`` and are written back through the mailbox.
 ``ParserField`` reads the current fields, applies your change, and persists it.
 Every write is validated and serialized through ``ParserFieldWriteSchema``, so
-an invalid ``format`` or an unknown property raises
-``marshmallow.ValidationError`` before any request is sent.
+an unknown property raises ``marshmallow.ValidationError`` before any request is
+sent. The ``format`` is checked by Parseur itself, so that formats added after
+this release work too: an invalid one raises ``requests.HTTPError`` (400), whose
+``response.json()`` gives the reason, e.g. ``{"format": ["\"NUMBR\" is not a valid choice."]}``.
 
 - List the fields of a mailbox.
 

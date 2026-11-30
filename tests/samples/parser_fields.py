@@ -129,6 +129,7 @@ ALL_FORMAT_FIELDS = [
     {"name": "AccountManager", "format": "NAME", "query": "the account manager name"},
     {"name": "BillingAddress", "format": "ADDRESS", "query": "the bill-to address"},
     {"name": "CustomerPortal", "format": "LINK", "query": "the customer portal url"},
+    {"name": "PortalUrl", "format": "URL", "query": "the customer portal url"},
     {"name": "TotalDue", "format": "NUMBER", "query": "the total amount due"},
     {
         "name": "LineItems",
