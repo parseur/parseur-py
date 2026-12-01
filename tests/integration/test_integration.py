@@ -43,6 +43,7 @@ def _assert_invoice_parsed(result):
     assert result["TotalDue"] == pf.TOTAL_DUE  # NUMBER
     assert result["AccountManager"]["full"] == pf.ACCOUNT_MANAGER  # NAME
     assert result["CustomerPortal"] == pf.PORTAL_LINK  # LINK
+    assert result["PortalUrl"] == pf.PORTAL_LINK  # URL
 
     # The line table: at least 10 rows, each with all six (non-nested) columns.
     rows = result["LineItems"]  # TABLE
