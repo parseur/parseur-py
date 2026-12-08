@@ -16,6 +16,16 @@ from parseur.schemas.mailbox import (
 from parseur.utils import download_url_field, resolve_absolute_urls
 
 
+def _enum_values(fields: Dict[str, Any]) -> Dict[str, Any]:
+    """The fields with each enum member (``AIEngine.GCP_AI_2``) as its value: a
+    ``(str, Enum)`` member converts to ``"AIEngine.GCP_AI_2"`` as text, which the
+    schemas refuse."""
+    return {
+        name: value.value if isinstance(value, Enum) else value
+        for name, value in fields.items()
+    }
+
+
 class EmailProcessing(str, Enum):
     """How a mailbox processes incoming emails and their attachments.
 
@@ -157,12 +167,9 @@ class Mailbox:
           API default so those fields are used as-is (``REQUESTED`` would put the
           mailbox in identification mode and skip extraction).
         """
-        body: Dict[str, Any] = dict(fields)
+        body = _enum_values({**fields, "ai_engine": ai_engine or AIEngine.DEFAULT})
         if name is not None:
             body["name"] = name
-        if ai_engine is not None:
-            body["ai_engine"] = ai_engine
-        body.setdefault("ai_engine", AIEngine.DEFAULT.value)
         # Auto-identification only makes sense when the fields are not predefined.
         if not body.get("parser_object_set"):
             body.setdefault(
@@ -189,7 +196,7 @@ class Mailbox:
         :raises marshmallow.ValidationError: If a value is invalid or an
             unknown/read-only field is provided.
         """
-        body: Dict[str, Any] = dict(fields)
+        body = _enum_values(fields)
         body["id"] = mailbox_id
         payload = MailboxUpdateSchema().load(body)
         # PATCH: a PUT replaces the whole mailbox, and Parseur clears the page

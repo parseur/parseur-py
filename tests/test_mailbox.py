@@ -814,3 +814,23 @@ def test_metadata_values_stay_the_same_between_releases():
     assert parseur.Metadata.TO.value == 1 << 36
     assert parseur.Metadata.FIELD_LOCATIONS.value == 1 << 37
     assert parseur.Metadata.FIELD_LOCATIONS.field == "field_locations_field"
+
+
+@patch("parseur.client.requests.request")
+def test_create_and_update_take_enum_members(mock_request, mailbox_data):
+    mock_response = MagicMock()
+    mock_response.status_code = 201
+    mock_response.json.return_value = mailbox_data
+    mock_request.return_value = mock_response
+
+    parseur.Mailbox.create(name="X", ai_engine=parseur.AIEngine.GCP_AI_2)
+    assert mock_request.call_args.kwargs["json"]["ai_engine"] == "GCP_AI_2"
+
+    parseur.Mailbox.update(
+        120,
+        ai_engine=parseur.AIEngine.GCP_AI_4,
+        decimal_separator=parseur.DecimalSeparator.COMMA,
+    )
+    sent = mock_request.call_args.kwargs["json"]
+    assert sent["ai_engine"] == "GCP_AI_4"
+    assert sent["decimal_separator"] == parseur.DecimalSeparator.COMMA.value
