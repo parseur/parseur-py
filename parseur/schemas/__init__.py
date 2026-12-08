@@ -1,4 +1,6 @@
-from marshmallow import EXCLUDE, post_load, Schema
+from enum import Enum
+
+from marshmallow import EXCLUDE, post_load, pre_load, Schema
 
 
 class AttrDict(dict):
@@ -55,6 +57,15 @@ class BaseSchema(Schema):
     class Meta:
         unknown = EXCLUDE
         ordered = True
+
+    @pre_load
+    def enum_values(self, data, **kwargs):
+        """Take enum members (``AIEngine.GCP_AI_2``) as their values: a
+        ``(str, Enum)`` member reads as ``"AIEngine.GCP_AI_2"`` in a String
+        field. Nested schemas inherit this, so table columns are covered too."""
+        if not isinstance(data, dict):
+            return data
+        return {k: v.value if isinstance(v, Enum) else v for k, v in data.items()}
 
     @post_load
     def to_namespace(self, data, **kwargs):

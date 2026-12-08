@@ -822,9 +822,22 @@ def test_create_and_update_take_enum_members(mock_request, mailbox_data):
     mock_response.status_code = 201
     mock_response.json.return_value = mailbox_data
     mock_request.return_value = mock_response
+    table = {
+        "name": "Items",
+        "format": parseur.FieldFormat.TABLE,
+        "parser_object_set": [{"name": "Day", "format": parseur.FieldFormat.DATE}],
+    }
 
-    parseur.Mailbox.create(name="X", ai_engine=parseur.AIEngine.GCP_AI_2)
-    assert mock_request.call_args.kwargs["json"]["ai_engine"] == "GCP_AI_2"
+    parseur.Mailbox.create(
+        name="X", ai_engine=parseur.AIEngine.GCP_AI_2, parser_object_set=[table]
+    )
+    sent = mock_request.call_args.kwargs["json"]
+    # type(...) is str: a str-Enum member would compare equal to its value
+    assert type(sent["ai_engine"]) is str and sent["ai_engine"] == "GCP_AI_2"
+    field = sent["parser_object_set"][0]
+    assert type(field["format"]) is str and field["format"] == "TABLE"
+    column = field["parser_object_set"][0]
+    assert type(column["format"]) is str and column["format"] == "DATE"
 
     parseur.Mailbox.update(
         120,
@@ -832,5 +845,12 @@ def test_create_and_update_take_enum_members(mock_request, mailbox_data):
         decimal_separator=parseur.DecimalSeparator.COMMA,
     )
     sent = mock_request.call_args.kwargs["json"]
-    assert sent["ai_engine"] == "GCP_AI_4"
-    assert sent["decimal_separator"] == parseur.DecimalSeparator.COMMA.value
+    assert type(sent["ai_engine"]) is str and sent["ai_engine"] == "GCP_AI_4"
+    assert type(sent["decimal_separator"]) is str and sent["decimal_separator"] == ","
+
+
+@patch("parseur.client.requests.request")
+def test_create_refuses_an_empty_ai_engine(mock_request):
+    with pytest.raises(ValidationError):
+        parseur.Mailbox.create(name="X", ai_engine="")
+    mock_request.assert_not_called()

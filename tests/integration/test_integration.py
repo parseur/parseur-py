@@ -136,7 +136,9 @@ def test_mailbox_setting_helpers(mailbox):
 
     mailbox_id = mailbox["id"]
 
-    assert parseur.Mailbox.rename(mailbox_id, "renamed helper")["name"] == "renamed helper"
+    assert (
+        parseur.Mailbox.rename(mailbox_id, "renamed helper")["name"] == "renamed helper"
+    )
     assert (
         parseur.Mailbox.set_ai_engine(mailbox_id, AIEngine.GCP_AI_3_TXT)["ai_engine"]
         == "GCP_AI_3_TXT"

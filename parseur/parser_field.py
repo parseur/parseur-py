@@ -15,11 +15,6 @@ def _to_write(fields: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     return ParserFieldWriteSchema(many=True).dump(fields)
 
 
-def _fmt(field_format: Union[str, FieldFormat]) -> str:
-    """Normalize a field format (enum or string) to its string value."""
-    return field_format.value if isinstance(field_format, FieldFormat) else field_format
-
-
 class ParserField:
     """
     Manage the fields (``parser_object_set``) extracted by a mailbox.
@@ -82,7 +77,7 @@ class ParserField:
         :return: The updated list of parser fields.
         """
         fields = _to_write(cls.list(mailbox_id, api_key=api_key))
-        new_field: Dict[str, Any] = {"name": name, "format": _fmt(field_format)}
+        new_field: Dict[str, Any] = {"name": name, "format": field_format}
         if query is not None:
             new_field["query"] = query
         if is_required is not None:
@@ -122,8 +117,6 @@ class ParserField:
         """
         if "field_format" in changes:
             changes["format"] = changes.pop("field_format")
-        if "format" in changes:
-            changes["format"] = _fmt(changes["format"])
 
         fields = _to_write(cls.list(mailbox_id, api_key=api_key))
         for field in fields:

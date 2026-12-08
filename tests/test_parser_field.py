@@ -125,7 +125,7 @@ def test_add_field_appends_and_strips_readonly(mock_request, mailbox_data):
 
     # The new field was appended (no id since it does not exist yet).
     new_field = next(f for f in sent_fields if f["name"] == "Total")
-    assert new_field["format"] == "NUMBER"
+    assert type(new_field["format"]) is str and new_field["format"] == "NUMBER"
     assert new_field["query"] == "the grand total"
     assert "id" not in new_field
 
@@ -150,7 +150,7 @@ def test_update_field_format_alias(mock_request, mailbox_data):
 
     _, kwargs = mock_request.call_args
     target = next(f for f in kwargs["json"]["parser_object_set"] if f["id"] == "PF951")
-    assert target["format"] == "TEXT"
+    assert type(target["format"]) is str and target["format"] == "TEXT"
 
 
 @patch("parseur.client.requests.request")
