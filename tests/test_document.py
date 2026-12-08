@@ -3,6 +3,7 @@ import tempfile
 from unittest.mock import MagicMock, patch
 
 import pytest
+import requests
 
 import parseur
 
@@ -342,6 +343,86 @@ def test_wait_returns_when_final(mock_request, document_data):
     assert calls == ["ANALYZING", "PARSEDOK"]
 
 
+def http_error(status_code):
+    response = requests.Response()
+    response.status_code = status_code
+    return requests.HTTPError(f"{status_code} error", response=response)
+
+
+@patch("parseur.document.time.sleep", lambda *a, **k: None)
+@patch("parseur.client.Client.request")
+def test_wait_after_an_upload_waits_for_the_document_to_be_created(
+    mock_request, document_data
+):
+    # An upload answers before Parseur creates its documents
+    done = {**document_data, "status": "PARSEDOK"}
+    mock_request.side_effect = [http_error(404), done]
+
+    calls = []
+    doc = parseur.Document.wait(
+        "abc123", on_poll=lambda e, s: calls.append(s), just_uploaded=True
+    )
+
+    assert doc["status"] == "PARSEDOK"
+    # on_poll gets real statuses only
+    assert calls == ["PARSEDOK"]
+
+
+@patch("parseur.document.time.sleep", lambda *a, **k: None)
+@patch("parseur.document.NOT_CREATED_WAIT", 0)
+@patch("parseur.client.Client.request")
+def test_wait_after_an_upload_fails_on_a_document_never_created(mock_request):
+    # e.g. a zip: its entries get IDs of their own
+    mock_request.side_effect = http_error(404)
+
+    with pytest.raises(requests.HTTPError):
+        parseur.Document.wait("abc123", just_uploaded=True)
+
+
+@patch("parseur.document.time.sleep", lambda *a, **k: None)
+@patch("parseur.client.Client.request")
+def test_wait_fails_at_once_on_a_document_deleted_while_waiting(
+    mock_request, document_data
+):
+    analyzing = {**document_data, "status": "ANALYZING"}
+    mock_request.side_effect = [analyzing, http_error(404)]
+
+    with pytest.raises(requests.HTTPError):
+        parseur.Document.wait("abc123", just_uploaded=True)
+    assert mock_request.call_count == 2
+
+
+@patch("parseur.client.Client.request")
+def test_wait_on_an_unknown_document_fails_at_once(mock_request):
+    mock_request.side_effect = http_error(404)
+
+    with pytest.raises(requests.HTTPError):
+        parseur.Document.wait("abc123")
+    assert mock_request.call_count == 1
+
+
+@patch("parseur.client.Client.request")
+def test_wait_raises_other_http_errors(mock_request):
+    mock_request.side_effect = http_error(403)
+
+    with pytest.raises(requests.HTTPError):
+        parseur.Document.wait("abc123", just_uploaded=True)
+
+
+@patch("parseur.document.time.sleep", lambda *a, **k: None)
+@patch("parseur.client.Client.request")
+def test_upload_file_and_wait_waits_for_the_document_to_be_created(
+    mock_request, document_upload_file_data, document_data
+):
+    done = {**document_data, "status": "PARSEDOK"}
+    mock_request.side_effect = [document_upload_file_data, http_error(404), done]
+
+    with tempfile.NamedTemporaryFile(suffix=".pdf") as f:
+        doc = parseur.Document.upload_file_and_wait(120, f.name)
+
+    assert doc["status"] == "PARSEDOK"
+
+
 @patch("parseur.document.time.sleep", lambda *a, **k: None)
 @patch("parseur.document.MAX_WAIT", 0)
 @patch("parseur.client.Client.request")
@@ -398,3 +479,24 @@ def test_upload_file_sends_filename(mock_request, document_upload_file_data, tmp
 def test_upload_file_missing_path_raises():
     with pytest.raises(FileNotFoundError):
         parseur.Document.upload_file(120, "/no/such/file-xyz.pdf")
+
+
+@patch("parseur.client.requests.get")
+def test_document_logs_reads_an_entry_without_mailbox(mock_request, document_log_data):
+    # Processing steps queued or started are logged without their mailbox
+    entry = {
+        **document_log_data["results"][0],
+        "code": "ai_process.queued",
+        "parser": None,
+        "parser_name": None,
+    }
+    mock_response = MagicMock()
+    mock_response.status_code = 200
+    mock_response.json.return_value = {**document_log_data, "results": [entry]}
+    mock_request.return_value = mock_response
+
+    (log,) = parseur.Document.logs(2898)
+
+    assert log["code"] == "ai_process.queued"
+    assert log["parser"] is None
+    assert log["parser_name"] is None

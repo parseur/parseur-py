@@ -94,6 +94,11 @@ class Metadata(IntFlag):
     TEMPLATE = auto()
     TEXT_DOCUMENT = auto()
     TO = auto()
+    # New members go last: auto() numbers them in order, and a member's value
+    # must not change between releases
+    # Where each value is printed: filled on AI engine v4 when the mailbox's
+    # field_locations_enabled is on (see Mailbox.set_field_locations)
+    FIELD_LOCATIONS = auto()
 
     @property
     def field(self) -> str:
@@ -120,20 +125,23 @@ class AIEngine(str, Enum):
     updating it.
 
     The values mirror the ``parser.ai_engine`` choices returned by the
-    ``/bootstrap`` endpoint.
+    ``/bootstrap`` endpoint, plus ``DEFAULT``.
 
     Members:
 
+    - `DEFAULT`: Parseur picks the engine (AI engine v4). A mailbox stores the
+      engine it resolves to, never ``DEFAULT``.
     - `DISABLED`: No AI engine (template-based parsing only).
-    - `GCP_AI_2_5`: AI Text engine v2.5 (analyzes extracted text).
     - `GCP_AI_3_TXT`: AI Text engine v3 (analyzes extracted text).
     - `GCP_AI_2`: AI Vision engine v3 (understands layout and images).
+    - `GCP_AI_4`: AI engine v4 (analyzes text and images).
     """
 
+    DEFAULT = "DEFAULT"
     DISABLED = "DISABLED"
-    GCP_AI_2_5 = "GCP_AI_2_5"
     GCP_AI_3_TXT = "GCP_AI_3_TXT"
     GCP_AI_2 = "GCP_AI_2"
+    GCP_AI_4 = "GCP_AI_4"
 
 
 class IdentificationStatus(str, Enum):
@@ -243,6 +251,8 @@ class MailboxReadSchema(MailboxBaseSchema, MetadataReadFields):
     account_uuid = fields.String(required=True)
 
     ai_engine = fields.String(required=True)
+    # AI engine v4 finds where each value is printed (PDFs, images, Word documents)
+    field_locations_enabled = fields.Boolean(allow_none=True)
     # AI document splitting
     is_ai_split_enabled = fields.Boolean(allow_none=True)
     ai_split_instructions = fields.String(allow_none=True)
@@ -318,6 +328,10 @@ class MailboxWriteSchema(MailboxBaseSchema, MetadataWriteFields):
     even_pages = fields.Boolean()
     odd_pages = fields.Boolean()
 
+    # AI engine v4 finds where each value is printed. Not sent unless given:
+    # Parseur turns it on for a mailbox created on v4
+    field_locations_enabled = fields.Boolean()
+
     # AI document splitting (the page-range / N-page / keyword split fields are
     # inherited as writable from MailboxBaseSchema).
     is_ai_split_enabled = fields.Boolean(allow_none=True)
@@ -340,6 +354,6 @@ class MailboxCreateSchema(MailboxWriteSchema):
 
 
 class MailboxUpdateSchema(MailboxWriteSchema):
-    """Validate/serialize the body of a ``PUT /parser/{id}`` (update) request."""
+    """Validate/serialize the body of a ``PATCH /parser/{id}`` (update) request."""
 
     id = fields.Int(required=True)

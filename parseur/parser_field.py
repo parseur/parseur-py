@@ -25,9 +25,9 @@ class ParserField:
     Manage the fields (``parser_object_set``) extracted by a mailbox.
 
     Parseur has no per-field endpoint: fields are read from the mailbox and
-    written back via ``PUT /parser/{id}``. These helpers read the current
+    written back via ``PATCH /parser/{id}``. These helpers read the current
     fields, apply a change, and persist it. All writes are validated and
-    serialized through ``ParserFieldWriteSchema``. A ``PUT`` upserts the
+    serialized through ``ParserFieldWriteSchema``. A ``PATCH`` upserts the
     submitted fields and leaves the others untouched; deletion is requested with
     a ``_destroy`` marker (see :meth:`delete`).
     """

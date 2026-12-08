@@ -1,6 +1,8 @@
 MAILBOX_RESPONSE = {
     "account_uuid": "acc_362f4ad34c3843fdb2b9b5f78b3a0203",
-    "ai_engine": "GCP_AI_2",
+    "ai_engine": "GCP_AI_4",
+    "field_locations_enabled": True,
+    "field_locations_field": False,
     "ai_instructions": None,
     "ai_split_instructions": None,
     "is_ai_split_enabled": False,

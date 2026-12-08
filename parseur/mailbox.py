@@ -137,8 +137,8 @@ class Mailbox:
         Create a new mailbox (parser).
 
         :param name: Optional display name. Parseur generates one if omitted.
-        :param ai_engine: AI engine (see :class:`AIEngine`). Defaults to the AI
-            Vision engine (``GCP_AI_2``), which understands layout and images.
+        :param ai_engine: AI engine (see :class:`AIEngine`). Defaults to
+            ``DEFAULT``: Parseur picks the engine (AI engine v4).
         :param api_key: Optional API key overriding the global one for this call.
         :param fields: Any other writable mailbox fields (e.g. ``ai_instructions``,
             ``parser_object_set``) forwarded to the API.
@@ -148,7 +148,9 @@ class Mailbox:
 
         Defaults applied on creation (each overridable):
 
-        - ``ai_engine`` is set to the AI Vision engine (``GCP_AI_2``).
+        - ``ai_engine`` is set to ``DEFAULT`` (Parseur picks AI engine v4,
+          and turns ``field_locations_enabled`` on). Pass
+          ``ai_engine=AIEngine.GCP_AI_2`` to keep AI Vision engine v3.
         - When no fields are predefined, ``identification_status`` is set to
           ``REQUESTED`` so Parseur auto-detects fields from the first documents.
           If you predefine ``parser_object_set``, identification is left to the
@@ -160,7 +162,7 @@ class Mailbox:
             body["name"] = name
         if ai_engine is not None:
             body["ai_engine"] = ai_engine
-        body.setdefault("ai_engine", AIEngine.GCP_AI_2.value)
+        body.setdefault("ai_engine", AIEngine.DEFAULT.value)
         # Auto-identification only makes sense when the fields are not predefined.
         if not body.get("parser_object_set"):
             body.setdefault(
@@ -190,8 +192,10 @@ class Mailbox:
         body: Dict[str, Any] = dict(fields)
         body["id"] = mailbox_id
         payload = MailboxUpdateSchema().load(body)
+        # PATCH: a PUT replaces the whole mailbox, and Parseur clears the page
+        # ranges and split page ranges a PUT leaves out
         raw = Client.request(
-            "PUT", f"/parser/{mailbox_id}", json=payload, api_key=api_key
+            "PATCH", f"/parser/{mailbox_id}", json=payload, api_key=api_key
         )
         return cls.from_response(raw)
 
@@ -218,6 +222,9 @@ class Mailbox:
     ) -> Dict[str, Any]:
         """Set the AI engine a mailbox uses to extract data.
 
+        Switching a mailbox to v4 does not turn field locations on: call
+        :meth:`set_field_locations` for that.
+
         :param mailbox_id: ID of the mailbox.
         :param ai_engine: One of :class:`~parseur.AIEngine`.
         :param api_key: Optional API key overriding the global one for this call.
@@ -243,6 +250,26 @@ class Mailbox:
         :return: The updated mailbox.
         """
         return cls.update(mailbox_id, ai_instructions=instructions, api_key=api_key)
+
+    @classmethod
+    def set_field_locations(
+        cls,
+        mailbox_id: int,
+        enabled: bool,
+        *,
+        api_key: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Turn on or off finding where each extracted value is printed.
+
+        AI engine v4 only, on PDFs, images and Word documents; turning it off
+        makes processing slightly faster. A mailbox created on v4 has it on.
+
+        :param mailbox_id: ID of the mailbox.
+        :param enabled: ``True`` to find the locations, ``False`` not to.
+        :param api_key: Optional API key overriding the global one for this call.
+        :return: The updated mailbox.
+        """
+        return cls.update(mailbox_id, field_locations_enabled=enabled, api_key=api_key)
 
     @classmethod
     def split_by_ai(

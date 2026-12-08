@@ -130,10 +130,11 @@ AI engine accepted when creating/updating a mailbox:
 
    from parseur import AIEngine
 
+   AIEngine.DEFAULT       # Parseur picks the engine (AI engine v4)
    AIEngine.DISABLED      # Disabled (template-based parsing only)
-   AIEngine.GCP_AI_2_5    # AI Text engine v2.5
    AIEngine.GCP_AI_3_TXT  # AI Text engine v3
    AIEngine.GCP_AI_2      # AI Vision engine v3
+   AIEngine.GCP_AI_4      # AI engine v4
 
 FieldFormat
 ^^^^^^^^^^^
@@ -221,7 +222,7 @@ compose with ``|`` (see :meth:`Mailbox.set_metadata`):
    from parseur import Metadata
 
    Metadata.SUBJECT | Metadata.SENDER | Metadata.RECEIVED
-   # other members: ATTACHMENTS, CC, BCC, TO, DOCUMENT_URL, PAGE_COUNT, ... (37 total)
+   # other members: ATTACHMENTS, CC, BCC, TO, DOCUMENT_URL, PAGE_COUNT, ... (38 total)
 
 
 Methods
@@ -269,15 +270,17 @@ Mailboxes
   email address when omitted). The request body is validated and serialized
   with ``MailboxCreateSchema``; invalid values or unknown/read-only fields
   raise ``marshmallow.ValidationError`` before any request is sent (field
-  formats are checked by Parseur, see `Parser Fields`_). By default
-  the AI Vision engine (``GCP_AI_2``) is used, and — when no fields are
-  predefined — identification ``REQUESTED`` so Parseur auto-detects the fields.
+  formats are checked by Parseur, see `Parser Fields`_). By default Parseur
+  picks the AI engine (``DEFAULT``: AI engine v4, with field locations on;
+  pass ``ai_engine="GCP_AI_2"`` to keep AI Vision engine v3), and — when no
+  fields are predefined — identification ``REQUESTED`` so Parseur auto-detects
+  the fields.
 
   .. code-block:: python
 
      mailbox = parseur.Mailbox.create(
          name="Invoices",
-         ai_engine="GCP_AI_2",
+         ai_engine="GCP_AI_4",
          retention_policy=30,
      )
      print(mailbox)
@@ -287,7 +290,7 @@ Mailboxes
 
   .. code-block:: python
 
-     mailbox = parseur.Mailbox.update(123, name="Renamed", ai_engine="GCP_AI_2_5")
+     mailbox = parseur.Mailbox.update(123, name="Renamed", ai_engine="GCP_AI_3_TXT")
      print(mailbox)
 
 Beyond the generic ``update``, each mailbox setting has a dedicated,
@@ -300,13 +303,14 @@ setting). They all return the updated mailbox.
 
      parseur.Mailbox.rename(123, "Invoices EU")
 
-- Change the AI engine used to extract data.
+- Change the AI engine used to extract data. Switching a mailbox to v4 does
+  not turn field locations on (see ``set_field_locations`` below).
 
   .. code-block:: python
 
      from parseur import AIEngine
 
-     parseur.Mailbox.set_ai_engine(123, AIEngine.GCP_AI_2_5)
+     parseur.Mailbox.set_ai_engine(123, AIEngine.GCP_AI_4)
 
 - Set (or clear) the natural-language extraction instructions.
 
@@ -314,6 +318,14 @@ setting). They all return the updated mailbox.
 
      parseur.Mailbox.set_ai_instructions(123, "Extract the grand total")
      parseur.Mailbox.set_ai_instructions(123, None)  # clear
+
+- Turn on or off finding where each extracted value is printed (AI engine v4,
+  on PDFs, images and Word documents; on for a mailbox created on v4).
+  Turning it off makes processing slightly faster.
+
+  .. code-block:: python
+
+     parseur.Mailbox.set_field_locations(123, False)
 
 - Set the input formats — timezone, date format, and decimal separator. All
   three are nullable: pass ``None`` to reset to auto / the account default.
@@ -551,7 +563,9 @@ Uploads
   reaches a final status (``PARSEDOK``, ``PARSEDKO``, ``EXPORTKO``, ...). The
   cadence is fixed: a check every 5 seconds, for up to 10 minutes
   (``parseur.document.POLL_INTERVAL`` / ``MAX_WAIT``); a ``TimeoutError`` is
-  raised if it is still processing after that.
+  raised if it is still processing after that. An upload answers before
+  Parseur creates the document: the ``*_and_wait`` helpers wait up to 2
+  minutes for it to exist.
 
   .. code-block:: python
 

@@ -66,9 +66,12 @@ def _assert_invoice_parsed(result):
 
 
 def test_ai_engine_enum_matches_bootstrap(bootstrap):
-    """The AIEngine enum must stay in sync with the real server choices."""
+    """The AIEngine enum must stay in sync with the real server choices
+    (DEFAULT is accepted on writes but never stored, so not a choice)."""
     server_choices = {choice[0] for choice in bootstrap["choices"]["parser.ai_engine"]}
-    enum_values = {engine.value for engine in parseur.AIEngine}
+    enum_values = {engine.value for engine in parseur.AIEngine} - {
+        parseur.AIEngine.DEFAULT.value
+    }
     assert enum_values == server_choices
 
 
@@ -90,11 +93,24 @@ def test_create_mailbox_returns_valid_object(mailbox):
     assert isinstance(mailbox["id"], int)
     assert mailbox["name"].startswith("parseur-py integration")
     assert mailbox["email_prefix"]
+    # Created on DEFAULT: Parseur stores AI engine v4, with field locations on
+    assert mailbox["ai_engine"] == parseur.AIEngine.GCP_AI_4.value
+    assert mailbox["field_locations_enabled"] is True
 
 
 def test_retrieve_mailbox(mailbox):
     fetched = parseur.Mailbox.retrieve(mailbox["id"])
     assert fetched["id"] == mailbox["id"]
+
+
+def test_a_setting_change_keeps_the_page_ranges(mailbox):
+    """Each helper changes its own setting only: the page ranges stay."""
+    ranges = [{"start_index": 0, "end_index": 1}]
+    parseur.Mailbox.update(mailbox["id"], page_range_set=ranges)
+
+    updated = parseur.Mailbox.set_field_locations(mailbox["id"], False)
+
+    assert updated["page_range_set"] == ranges
 
 
 def test_update_mailbox(mailbox):
@@ -122,8 +138,8 @@ def test_mailbox_setting_helpers(mailbox):
 
     assert parseur.Mailbox.rename(mailbox_id, "renamed helper")["name"] == "renamed helper"
     assert (
-        parseur.Mailbox.set_ai_engine(mailbox_id, AIEngine.GCP_AI_2_5)["ai_engine"]
-        == "GCP_AI_2_5"
+        parseur.Mailbox.set_ai_engine(mailbox_id, AIEngine.GCP_AI_3_TXT)["ai_engine"]
+        == "GCP_AI_3_TXT"
     )
     parseur.Mailbox.set_ai_instructions(mailbox_id, "extract the total")
 
@@ -164,6 +180,16 @@ def test_mailbox_setting_helpers(mailbox):
     # Metadata columns
     updated = parseur.Mailbox.set_metadata(mailbox_id, enable=Metadata.SUBJECT)
     assert updated["subject_field"] is True
+    updated = parseur.Mailbox.set_metadata(mailbox_id, enable=Metadata.FIELD_LOCATIONS)
+    assert updated["field_locations_field"] is True
+
+    # Field locations, and DEFAULT on an update (stored as AI engine v4)
+    updated = parseur.Mailbox.set_field_locations(mailbox_id, False)
+    assert updated["field_locations_enabled"] is False
+    # a mailbox switched to v4 keeps its field locations setting
+    updated = parseur.Mailbox.set_ai_engine(mailbox_id, AIEngine.DEFAULT)
+    assert updated["ai_engine"] == AIEngine.GCP_AI_4.value
+    assert updated["field_locations_enabled"] is False
 
     # Page processing and splitting
     assert parseur.Mailbox.process_odd_pages(mailbox_id)["odd_pages"] is True
@@ -248,6 +274,19 @@ def test_upload_file_parses_all_formats(mailbox_with_fields, filename):
     assert doc["name"] == filename
     assert doc["status"] == "PARSEDOK"
     _assert_invoice_parsed(doc["result"])
+
+
+def test_upload_file_gives_field_locations(mailbox_with_fields):
+    """A PDF on a v4 mailbox with the FieldLocations column: its result says where
+    the values are printed."""
+    parseur.Mailbox.set_metadata(
+        mailbox_with_fields["id"], enable=parseur.Metadata.FIELD_LOCATIONS
+    )
+    doc = parseur.Document.upload_file_and_wait(
+        mailbox_with_fields["id"], str(SAMPLES / "sample.pdf")
+    )
+    assert doc["status"] == "PARSEDOK"
+    assert doc["result"]["FieldLocations"]
 
 
 def test_upload_text_and_list_documents(mailbox, bootstrap):

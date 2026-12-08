@@ -238,9 +238,9 @@ def test_update_mailbox(mock_request, mailbox_data):
 
     assert mock_request.called
     args, kwargs = mock_request.call_args
-    assert args[0] == "PUT"
+    assert args[0] == "PATCH"
     assert args[1] == "https://api.parseur.com/parser/120"
-    # id is included in the PUT body alongside the updated fields
+    # id is included in the PATCH body alongside the updated fields
     assert kwargs["json"] == {"name": "Renamed", "id": 120}
 
     assert result.id == result["id"] == 120
@@ -480,11 +480,15 @@ def test_rename_and_ai_settings(mock_request, mailbox_data):
     parseur.Mailbox.rename(120, "Invoices")
     assert mock_request.call_args.kwargs["json"] == {"name": "Invoices", "id": 120}
 
-    parseur.Mailbox.set_ai_engine(120, parseur.AIEngine.GCP_AI_2_5)
+    parseur.Mailbox.set_ai_engine(120, parseur.AIEngine.GCP_AI_4)
     assert mock_request.call_args.kwargs["json"] == {
-        "ai_engine": "GCP_AI_2_5",
+        "ai_engine": "GCP_AI_4",
         "id": 120,
     }
+
+    # Sent as is: Parseur resolves it
+    parseur.Mailbox.set_ai_engine(120, parseur.AIEngine.DEFAULT)
+    assert mock_request.call_args.kwargs["json"] == {"ai_engine": "DEFAULT", "id": 120}
 
     parseur.Mailbox.set_ai_instructions(120, "Extract totals")
     assert mock_request.call_args.kwargs["json"] == {
@@ -495,6 +499,25 @@ def test_rename_and_ai_settings(mock_request, mailbox_data):
     parseur.Mailbox.set_ai_instructions(120, None)
     assert mock_request.call_args.kwargs["json"] == {
         "ai_instructions": None,
+        "id": 120,
+    }
+
+    parseur.Mailbox.set_field_locations(120, False)
+    assert mock_request.call_args.kwargs["json"] == {
+        "field_locations_enabled": False,
+        "id": 120,
+    }
+
+    # An engine Parseur does not have is refused before any request
+    calls = mock_request.call_count
+    with pytest.raises(ValueError):
+        parseur.Mailbox.set_ai_engine(120, "GCP_AI_2_5")
+    assert mock_request.call_count == calls
+
+    # The FieldLocations metadata column puts the locations in the results
+    parseur.Mailbox.set_metadata(120, enable=parseur.Metadata.FIELD_LOCATIONS)
+    assert mock_request.call_args.kwargs["json"] == {
+        "field_locations_field": True,
         "id": 120,
     }
 
@@ -657,7 +680,7 @@ def test_create_mailbox_identification_status_can_be_overridden(
 
 
 @patch("parseur.client.requests.request")
-def test_create_mailbox_defaults_to_vision_engine(mock_request, mailbox_data):
+def test_create_mailbox_lets_parseur_pick_the_engine(mock_request, mailbox_data):
     mock_response = MagicMock()
     mock_response.status_code = 201
     mock_response.json.return_value = mailbox_data
@@ -666,7 +689,7 @@ def test_create_mailbox_defaults_to_vision_engine(mock_request, mailbox_data):
     parseur.Mailbox.create(name="X")
 
     _, kwargs = mock_request.call_args
-    assert kwargs["json"]["ai_engine"] == "GCP_AI_2"
+    assert kwargs["json"]["ai_engine"] == "DEFAULT"
 
 
 @patch("parseur.client.requests.request")
@@ -676,10 +699,10 @@ def test_create_mailbox_ai_engine_can_be_overridden(mock_request, mailbox_data):
     mock_response.json.return_value = mailbox_data
     mock_request.return_value = mock_response
 
-    parseur.Mailbox.create(name="X", ai_engine="GCP_AI_2_5")
+    parseur.Mailbox.create(name="X", ai_engine="GCP_AI_3_TXT")
 
     _, kwargs = mock_request.call_args
-    assert kwargs["json"]["ai_engine"] == "GCP_AI_2_5"
+    assert kwargs["json"]["ai_engine"] == "GCP_AI_3_TXT"
 
 
 @patch("parseur.client.requests.request")
@@ -705,6 +728,9 @@ def test_create_mailbox_with_fields_does_not_force_requested(
 def test_create_mailbox_rejects_invalid_ai_engine(mock_request):
     with pytest.raises(ValidationError):
         parseur.Mailbox.create(name="X", ai_engine="NOT_AN_ENGINE")
+    # An engine Parseur does not have (AI Text engine v2.5)
+    with pytest.raises(ValidationError):
+        parseur.Mailbox.create(name="X", ai_engine="GCP_AI_2_5")
     # The request is never sent when validation fails.
     assert not mock_request.called
 
@@ -764,3 +790,27 @@ def test_download_mailbox_rejects_bad_format(mock_request):
     with pytest.raises(ValueError):
         parseur.Mailbox.download(120, "pdf")
     assert not mock_request.called
+
+
+@patch("parseur.client.requests.request")
+def test_create_mailbox_can_turn_field_locations_off(mock_request, mailbox_data):
+    mock_response = MagicMock()
+    mock_response.status_code = 201
+    mock_response.json.return_value = {**mailbox_data, "field_locations_enabled": False}
+    mock_request.return_value = mock_response
+
+    mailbox = parseur.Mailbox.create(name="X", field_locations_enabled=False)
+
+    assert mock_request.call_args.kwargs["json"]["field_locations_enabled"] is False
+    assert mailbox["field_locations_enabled"] is False
+    # Not sent unless given: Parseur turns it on for a mailbox created on v4
+    parseur.Mailbox.create(name="Y")
+    assert "field_locations_enabled" not in mock_request.call_args.kwargs["json"]
+
+
+def test_metadata_values_stay_the_same_between_releases():
+    # A caller can store a Metadata int: a new member goes last, after TO
+    assert parseur.Metadata.ATTACHMENTS.value == 1
+    assert parseur.Metadata.TO.value == 1 << 36
+    assert parseur.Metadata.FIELD_LOCATIONS.value == 1 << 37
+    assert parseur.Metadata.FIELD_LOCATIONS.field == "field_locations_field"
