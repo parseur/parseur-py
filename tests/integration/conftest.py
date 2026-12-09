@@ -83,7 +83,6 @@ def mailbox_with_fields(configure_real_api):
     """
     created = parseur.Mailbox.create(
         name=f"parseur-py integration {uuid.uuid4().hex[:8]}",
-        ai_engine="GCP_AI_2_5",
         parser_object_set=ALL_FORMAT_FIELDS,
     )
     try:

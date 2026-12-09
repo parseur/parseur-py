@@ -8,7 +8,7 @@ import parseur
 
 
 def _mock(mock_request, mailbox_data):
-    """Return MAILBOX_RESPONSE for every request (GET retrieve + PUT update)."""
+    """Return MAILBOX_RESPONSE for every request (GET retrieve + PATCH update)."""
     mock_response = MagicMock()
     mock_response.status_code = 200
     mock_response.json.return_value = mailbox_data
@@ -56,7 +56,7 @@ def test_a_format_typo_reaches_parseur_and_raises_its_400(mock_request, mailbox_
     mock_request.side_effect = [
         mock_request.return_value,
         refused,
-    ]  # GET the fields, then PUT
+    ]  # GET the fields, then PATCH
 
     with pytest.raises(requests.HTTPError):
         parseur.ParserField.add(120, "Bad", "NUMBR")
@@ -109,9 +109,9 @@ def test_add_field_appends_and_strips_readonly(mock_request, mailbox_data):
         120, "Total", parseur.FieldFormat.NUMBER, query="the grand total"
     )
 
-    # Last call is the PUT that persists the updated field set.
+    # Last call is the PATCH that persists the updated field set.
     args, kwargs = mock_request.call_args
-    assert args[0] == "PUT"
+    assert args[0] == "PATCH"
     assert args[1] == "https://api.parseur.com/parser/120"
 
     body = kwargs["json"]
@@ -125,7 +125,7 @@ def test_add_field_appends_and_strips_readonly(mock_request, mailbox_data):
 
     # The new field was appended (no id since it does not exist yet).
     new_field = next(f for f in sent_fields if f["name"] == "Total")
-    assert new_field["format"] == "NUMBER"
+    assert type(new_field["format"]) is str and new_field["format"] == "NUMBER"
     assert new_field["query"] == "the grand total"
     assert "id" not in new_field
 
@@ -150,7 +150,7 @@ def test_update_field_format_alias(mock_request, mailbox_data):
 
     _, kwargs = mock_request.call_args
     target = next(f for f in kwargs["json"]["parser_object_set"] if f["id"] == "PF951")
-    assert target["format"] == "TEXT"
+    assert type(target["format"]) is str and target["format"] == "TEXT"
 
 
 @patch("parseur.client.requests.request")
@@ -169,7 +169,7 @@ def test_delete_field(mock_request, mailbox_data):
     parseur.ParserField.delete(120, "PF951")
 
     args, kwargs = mock_request.call_args
-    assert args[0] == "PUT"
+    assert args[0] == "PATCH"
     assert args[1] == "https://api.parseur.com/parser/120"
     # A single _destroy marker (matched by name) is sent; others untouched.
     assert kwargs["json"]["parser_object_set"] == [

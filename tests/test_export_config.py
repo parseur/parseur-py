@@ -82,7 +82,7 @@ def test_create_export_config_table(mock_request):
 
     _, kwargs = mock_request.call_args
     body = kwargs["json"]
-    assert body["type"] == "PARSER_FIELD"
+    assert type(body["type"]) is str and body["type"] == "PARSER_FIELD"
     assert body["parser_field_id"] == "PF951"
 
 
@@ -107,12 +107,13 @@ def test_update_export_config(mock_request):
     mock_response.json.return_value = EXPORT_CONFIG_RESPONSE
     mock_request.return_value = mock_response
 
-    parseur.ExportConfig.update(120, 10, name="Renamed")
+    parseur.ExportConfig.update(120, 10, name="Renamed", type=parseur.ExportType.PARSER)
 
     args, kwargs = mock_request.call_args
     assert args[0] == "PATCH"
     assert args[1].endswith("/parser/120/export_config/10")
-    assert kwargs["json"] == {"name": "Renamed"}
+    assert kwargs["json"] == {"name": "Renamed", "type": "PARSER"}
+    assert type(kwargs["json"]["type"]) is str
 
 
 @patch("parseur.client.requests.request")

@@ -90,10 +90,11 @@ class DocumentLogSchema(BaseSchema):
     document_name = fields.String(required=True)
     # Human-readable log message
     message = fields.String(required=True)
-    # Mailbox (parser) ID
-    parser = fields.Integer(required=True)
-    # Name of the mailbox
-    parser_name = fields.String(required=True)
+    # Mailbox (parser) ID, None for an entry not tied to a mailbox (e.g. a
+    # processing step queued or started)
+    parser = fields.Integer(required=True, allow_none=True)
+    # Name of the mailbox, None when ``parser`` is None
+    parser_name = fields.String(required=True, allow_none=True)
     # Optional JSON payload attached to the event
     payload = fields.Raw(allow_none=True)
     # Event source, typically 'DOCUMENT'

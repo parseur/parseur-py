@@ -6,6 +6,8 @@ from pathlib import Path
 import time
 from typing import Dict, Iterable, List, Optional
 
+import requests
+
 from parseur.client import Client
 from parseur.decorator import rate_limited_batch
 from parseur.schemas.document import (
@@ -45,6 +47,10 @@ FAILED_STATUSES = frozenset(
 # Fixed polling cadence and budget for the synchronous "wait" helpers.
 POLL_INTERVAL = 5  # seconds between status checks
 MAX_WAIT = 600  # 10 minutes
+# An upload answers before Parseur creates its documents (a queued job, seconds
+# usually; not measured under load). An ID still unknown after this was never
+# created (a zip's entries get IDs of their own, a creation job can fail)
+NOT_CREATED_WAIT = 120
 
 
 class DocumentOrderKey(str, Enum):
@@ -347,6 +353,7 @@ class Document:
         *,
         api_key: Optional[str] = None,
         on_poll=None,
+        just_uploaded: bool = False,
     ) -> Dict:
         """
         Poll a document until it reaches a final (non-pending) status.
@@ -360,13 +367,34 @@ class Document:
         :param api_key: Optional API key overriding the global one for this call.
         :param on_poll: Optional callback ``on_poll(elapsed_seconds, status)``
             invoked after every status check (e.g. to render progress).
+        :param just_uploaded: The ID comes from an upload, which answers before
+            Parseur creates the document: for up to ``NOT_CREATED_WAIT`` seconds
+            (2 min), before the document is first found, a 404 means pending (no
+            ``on_poll`` call) instead of raising.
         :return: The document once it reaches a final status.
         :raises TimeoutError: If still pending after ``MAX_WAIT`` seconds.
+        :raises requests.HTTPError: On a 404 for an ID not created in time, or
+            for a document that was found then deleted.
         """
         start = time.monotonic()
+        found = False
         while True:
-            doc = cls.retrieve(document_id, api_key=api_key)
             elapsed = time.monotonic() - start
+            try:
+                doc = cls.retrieve(document_id, api_key=api_key)
+            except requests.HTTPError as error:
+                not_created_yet = (
+                    just_uploaded
+                    and not found
+                    and elapsed < NOT_CREATED_WAIT
+                    and error.response is not None
+                    and error.response.status_code == 404
+                )
+                if not not_created_yet:
+                    raise
+                time.sleep(POLL_INTERVAL)
+                continue
+            found = True
             if on_poll is not None:
                 on_poll(elapsed, doc["status"])
             if doc["status"] in FINAL_STATUSES:
@@ -395,7 +423,9 @@ class Document:
         """
         upload = cls.upload_file(mailbox_id, file_path, api_key=api_key)
         document_id = cls._uploaded_document_id(upload)
-        return cls.wait(document_id, api_key=api_key, on_poll=on_poll)
+        return cls.wait(
+            document_id, api_key=api_key, on_poll=on_poll, just_uploaded=True
+        )
 
     @classmethod
     def upload_text_and_wait(
@@ -424,4 +454,6 @@ class Document:
             api_key=api_key,
         )
         document_id = cls._uploaded_document_id(upload)
-        return cls.wait(document_id, api_key=api_key, on_poll=on_poll)
+        return cls.wait(
+            document_id, api_key=api_key, on_poll=on_poll, just_uploaded=True
+        )

@@ -9,10 +9,6 @@ from parseur.schemas.export_config import (
 from parseur.utils import download_url_field, resolve_absolute_urls
 
 
-def _export_type_value(value: Union[str, ExportType]) -> str:
-    return value.value if isinstance(value, ExportType) else value
-
-
 class ExportConfig:
     """
     Manage a mailbox's export configurations and download their exports.
@@ -82,7 +78,7 @@ class ExportConfig:
         """
         body: Dict[str, Any] = {
             "name": name,
-            "type": _export_type_value(export_type),
+            "type": export_type,
             "items": items,
         }
         if parser_field_id is not None:
@@ -110,8 +106,6 @@ class ExportConfig:
         :raises marshmallow.ValidationError: If a value is invalid or an
             unknown field is provided.
         """
-        if "type" in fields:
-            fields["type"] = _export_type_value(fields["type"])
         payload = ExportConfigWriteSchema().load(fields)
         raw = Client.request(
             "PATCH",
