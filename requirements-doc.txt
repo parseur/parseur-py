@@ -3,7 +3,7 @@ sphinx>=8.1.3
 # To use Markdown in docs
 myst-parser>=4.0.1
 # For type hints in docstrings (sphinx.ext.autodoc.typing)
-sphinx-autodoc-typehints>=3.0.1
+sphinx-autodoc-typehints>=3.17.10
 # Better theme for ReadTheDocs
 furo>=2025.12.19
 # For generating API docs from source
